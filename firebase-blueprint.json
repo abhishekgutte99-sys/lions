@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "AdmissionEnquiry": {
+      "title": "Admission Enquiry",
+      "description": "A prospective student admission enquiry submitted by a parent or guardian through the official website. Readable and manageable strictly by verified institute administrators.",
+      "type": "object",
+      "properties": {
+        "parentName": {
+          "type": "string",
+          "description": "Full name of the parent or guardian.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Full name of the prospective student.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "contactNumber": {
+          "type": "string",
+          "description": "10-digit Indian mobile number starting with 6, 7, 8, or 9.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[6-9][0-9]{9}$"
+        },
+        "interestedCourse": {
+          "type": "string",
+          "description": "Selected entrance coaching programme (Navodaya JNVST, Sainik School AISSEE, RMS CET, or combined guidance).",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "currentClass": {
+          "type": "string",
+          "description": "Student's current school class.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional message or question from the parent/guardian.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "description": "Administrative follow-up workflow status.",
+          "enum": ["new", "contacted", "counselled", "enrolled", "closed"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "description": "Private counselling and follow-up notes added only by authorized administrators.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the enquiry was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the enquiry was last updated."
+        }
+      },
+      "required": [
+        "parentName",
+        "studentName",
+        "contactNumber",
+        "interestedCourse",
+        "currentClass",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "Authorized Administrator",
+      "description": "Authorized institute administrator granted access to the private Admin Portal and admission enquiries.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google email address of the administrator.",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full name or role title of the administrator.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Administrator role identifier.",
+          "enum": ["admin"]
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Email of the administrator who authorized this account.",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when administrator access was granted."
+        }
+      },
+      "required": ["email", "displayName", "role", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/enquiries/{enquiryId}": {
+      "schema": {
+        "$ref": "#/entities/AdmissionEnquiry"
+      },
+      "description": "Collection of admission enquiries submitted by public website visitors. Public write-only create with strict validation; read, list, update, and delete restricted strictly to verified administrators."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Registry of additional authorized institute administrators keyed by Firebase Auth UID. Managed strictly by verified administrators."
+    }
+  }
+}

@@ -1,0 +1,209 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Security Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'abhishekgutte99@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // ---------------------------------------------------------
+    function isValidEnquiryCore(data) {
+      return data.parentName is string &&
+        data.parentName.size() >= 2 &&
+        data.parentName.size() <= 100 &&
+        data.studentName is string &&
+        data.studentName.size() >= 2 &&
+        data.studentName.size() <= 100 &&
+        data.contactNumber is string &&
+        data.contactNumber.size() == 10 &&
+        data.contactNumber.matches('^[6-9][0-9]{9}$') &&
+        data.interestedCourse is string &&
+        data.interestedCourse.size() >= 2 &&
+        data.interestedCourse.size() <= 120 &&
+        data.currentClass is string &&
+        data.currentClass.size() >= 2 &&
+        data.currentClass.size() <= 60 &&
+        data.message is string &&
+        data.message.size() <= 500 &&
+        data.status is string &&
+        data.status in ['new', 'contacted', 'counselled', 'enrolled', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000));
+    }
+
+    function isValidEnquiryCreate(data) {
+      return data.keys().hasAll([
+          'parentName',
+          'studentName',
+          'contactNumber',
+          'interestedCourse',
+          'currentClass',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'parentName',
+          'studentName',
+          'contactNumber',
+          'interestedCourse',
+          'currentClass',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidEnquiryCore(data) &&
+        data.status == 'new' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEnquiryUpdate(data) {
+      return data.keys().hasAll([
+          'parentName',
+          'studentName',
+          'contactNumber',
+          'interestedCourse',
+          'currentClass',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'parentName',
+          'studentName',
+          'contactNumber',
+          'interestedCourse',
+          'currentClass',
+          'message',
+          'status',
+          'adminNotes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidEnquiryCore(data) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        data.email is string &&
+        data.email.size() >= 5 &&
+        data.email.size() <= 150 &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.displayName is string &&
+        data.displayName.size() >= 2 &&
+        data.displayName.size() <= 100 &&
+        data.role is string &&
+        data.role == 'admin' &&
+        data.addedBy is string &&
+        data.addedBy.size() >= 5 &&
+        data.addedBy.size() <= 150 &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /enquiries/{enquiryId}
+    // Public visitors can ONLY submit (create) strictly validated enquiries.
+    // Reading, listing, updating, and deleting enquiries is strictly Admin-only.
+    // ---------------------------------------------------------
+    match /enquiries/{enquiryId} {
+      allow get: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isValidId(enquiryId) && isValidEnquiryCreate(incoming());
+
+      allow update: if isVerifiedUser() &&
+        isValidId(enquiryId) &&
+        isValidEnquiryUpdate(incoming()) &&
+        isAdmin() &&
+        incoming().parentName == existing().parentName &&
+        incoming().studentName == existing().studentName &&
+        incoming().contactNumber == existing().contactNumber &&
+        incoming().interestedCourse == existing().interestedCourse &&
+        incoming().currentClass == existing().currentClass &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /admins/{adminUid}
+    // Registry of authorized institute administrators.
+    // ---------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        (request.auth.uid == adminUid || isAdmin());
+
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().addedBy == request.auth.token.email &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role']);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        adminUid != request.auth.uid &&
+        isAdmin();
+    }
+  }
+}

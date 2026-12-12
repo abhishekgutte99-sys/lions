@@ -1,0 +1,6 @@
+{
+  "name": "LATHA INSTITUTE OF NAVODAYA & SAINIK (LIONS)",
+  "description": "Official website of Latha Institute of Navodaya & Sainik (LIONS) — structured academic preparation for Jawahar Navodaya Vidyalaya (JNVST) and All India Sainik Schools Entrance Examination (AISSEE).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
